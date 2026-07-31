@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { parseDxf } from './lib/dxf/loadDxf';
+  import { parseDxf, DxfLimitError, MAX_FILE_BYTES } from './lib/dxf/loadDxf';
   import { renderDxf } from './lib/render/renderDxf';
   import { fitTransform } from './lib/render/viewTransform';
   import { hitTest } from './lib/render/hitTest';
@@ -59,6 +59,15 @@
 
   async function loadFile(file: File) {
     error = '';
+    // Größe vor dem Einlesen prüfen, sonst zieht eine riesige Datei erst den
+    // Speicher voll und scheitert danach.
+    if (file.size > MAX_FILE_BYTES) {
+      doc = null;
+      error =
+        `Die Datei ist ${(file.size / 1024 / 1024).toFixed(1)} MB groß, camly verarbeitet bis zu ` +
+        `${MAX_FILE_BYTES / 1024 / 1024} MB. Zeichnung aufteilen oder als DXF ohne Zusatzdaten exportieren.`;
+      return;
+    }
     try {
       const text = await file.text();
       const parsed = parseDxf(text);
@@ -75,7 +84,11 @@
       draw();
     } catch (e) {
       doc = null;
-      error = 'DXF konnte nicht gelesen werden: ' + (e as Error).message;
+      // Eigene Grenzen erklären sich selbst, Parser-Fehler brauchen den Zusatz.
+      error =
+        e instanceof DxfLimitError
+          ? e.message
+          : 'DXF konnte nicht gelesen werden: ' + (e as Error).message;
     }
   }
 
@@ -197,14 +210,23 @@
   async function askClaude() {
     kiError = '';
     kiLoading = true;
-    saveApiKey(apiKey);
     try {
       kiText = await explainWithClaude(paramInput, suggestion, apiKey.trim());
+      // Erst nach einem erfolgreichen Aufruf merken. Sonst bliebe ein
+      // vertippter Key dauerhaft im Browser stehen.
+      saveApiKey(apiKey.trim());
     } catch (e) {
       kiError = (e as Error).message;
     } finally {
       kiLoading = false;
     }
+  }
+
+  // Gespeicherten Key wieder loswerden, etwa auf einem geteilten Rechner.
+  function forgetApiKey() {
+    apiKey = '';
+    saveApiKey('');
+    kiError = '';
   }
 </script>
 
@@ -387,11 +409,16 @@
         <button class="btn" on:click={askClaude} disabled={kiLoading || !apiKey.trim()}>
           {kiLoading ? 'Claude denkt nach…' : 'Von Claude begründen lassen'}
         </button>
+        {#if apiKey}
+          <button class="btn ghost" on:click={forgetApiKey} disabled={kiLoading}>Key löschen</button>
+        {/if}
       </div>
       {#if kiError}<p class="error">{kiError}</p>{/if}
       <p class="ki-note">
-        Ohne Key steht oben die regelbasierte Begründung der Tabelle. Der Key bleibt in diesem
-        Browser (localStorage) und geht direkt an api.anthropic.com, camly hat keinen Server.
+        Ohne Key steht oben die regelbasierte Begründung der Tabelle. Der Key wird erst nach einem
+        erfolgreichen Aufruf in diesem Browser gemerkt (localStorage) und geht direkt an
+        api.anthropic.com, camly hat keinen Server. Auf einem geteilten Rechner nach getaner Arbeit
+        „Key löschen“ drücken.
       </p>
     </div>
 

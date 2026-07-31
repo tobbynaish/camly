@@ -25,6 +25,10 @@ Der komplette Workflow ist als **6-Schritte-Assistent** aufgebaut. Stand heute
   (`LINE`, `LWPOLYLINE`, `POLYLINE`, `CIRCLE`, `ARC`).
 - Nicht unterstützte Elementtypen verschwinden nicht still, sondern werden
   dem Nutzer als „noch nicht gezeichnet" gemeldet.
+- **Grenzen für fremde Dateien:** maximal 25 MB und 10.000 Objekte. Wird eine
+  Grenze überschritten, lehnt camly die Datei mit einer klaren Meldung ab —
+  bewusst *ablehnen* statt kürzen, denn eine halb übernommene Zeichnung würde
+  ein falsch gefrästes Teil ergeben.
 
 ### Schritt 2 — Prüfen
 - Canvas-Vorschau der Zeichnung mit automatischer Einpassung.
@@ -68,8 +72,10 @@ Der komplette Workflow ist als **6-Schritte-Assistent** aufgebaut. Stand heute
 - **Begründung immer inklusive:** Eine regelbasierte Erklärung der Werte läuft
   lokal und ohne jede Anmeldung. Optional prüft und begründet **Claude**
   (Modell `claude-opus-4-8`) die Werte — direkt aus dem Browser mit dem
-  API-Key des Nutzers. Der Key bleibt im localStorage des Browsers und geht
-  ausschließlich an `api.anthropic.com`, nie an einen camly-Server.
+  API-Key des Nutzers. Der Key wird erst **nach einem erfolgreichen Aufruf**
+  im localStorage gemerkt (ein vertippter Key bleibt also nicht hängen), geht
+  ausschließlich an `api.anthropic.com`, nie an einen camly-Server, und lässt
+  sich per „Key löschen" jederzeit wieder entfernen.
 
 ### Schritt 5 — CAM
 - **Haltestege (Tabs):** kleine Materialbrücken, die das Teil beim letzten
@@ -226,8 +232,15 @@ Jede Stufe ist eine **reine Funktion über einfachen Datenstrukturen**:
   DXF ist Y-oben, Canvas Y-unten; die Spiegelung passiert genau an dieser
   einen Stelle.
 - **Datenschutz durch Architektur:** Es existiert schlicht kein Server, an den
-  Zeichnungen gehen könnten. Der Claude-Key ist der einzige sensible Wert und
-  verlässt den Browser nur Richtung Anthropic-API.
+  Zeichnungen gehen könnten. Der Claude-Key ist der einzige sensible Wert,
+  verlässt den Browser nur Richtung Anthropic-API und ist über die Oberfläche
+  löschbar.
+- **Robust gegen fremde Dateien:** Eine DXF ist unkontrollierter Fremd-Input.
+  Der Verschachtelungstest der Klassifikation wächst quadratisch mit der
+  Objektzahl, deshalb verwirft er Kandidaten zuerst über deren Hüllbox
+  (ergebnisgleich, aber um ein Vielfaches schneller) und Datei- wie
+  Objektgrenzen decken den Rest ab. Ohne beides friert eine sehr große
+  Zeichnung den Browser-Tab ein, ohne Abbruchmöglichkeit.
 - **Dokumentierte Entwicklung:** `docs/reports/` enthält pro Entwicklungsziel
   (G-002 … G-005) Gap-Reports mit Soll-Ist-Abgleich — nützlich, um
   Entscheidungen nachzuvollziehen.
