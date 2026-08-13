@@ -1,6 +1,23 @@
 import DxfParser from 'dxf-parser';
 import type { Entity, DxfDoc, Pt, BBox } from './types';
 
+// Grenzen für fremde Dateien. Die Konturklassifikation prüft jede geschlossene
+// Kontur gegen alle anderen, wächst also quadratisch. Ohne Deckel friert eine
+// sehr große Zeichnung den Browser-Tab minutenlang ein, ohne Abbruchmöglichkeit.
+// Wir weisen zu große Dateien ab, statt sie zu kürzen: eine halb übernommene
+// Zeichnung würde ein falsch gefrästes Teil ergeben.
+export const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_ENTITIES = 10000;
+
+// Eigener Fehlertyp für überschrittene Grenzen, damit das UI die Meldung
+// unverändert anzeigen kann statt sie als Parser-Fehler auszugeben.
+export class DxfLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DxfLimitError';
+  }
+}
+
 // Liest DXF-Text und normalisiert ihn auf unsere Entity-Liste.
 // Unterstützt heute: LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC.
 // Alles andere landet in `skipped`, damit nichts still verschwindet.
@@ -8,6 +25,14 @@ export function parseDxf(text: string): DxfDoc {
   const parser = new DxfParser();
   const raw = parser.parseSync(text) as any;
   const rawEntities: any[] = raw?.entities ?? [];
+
+  if (rawEntities.length > MAX_ENTITIES) {
+    throw new DxfLimitError(
+      `Die Zeichnung enthält ${rawEntities.length.toLocaleString('de-DE')} Objekte, ` +
+        `camly verarbeitet bis zu ${MAX_ENTITIES.toLocaleString('de-DE')}. ` +
+        'Zeichnung aufteilen oder nicht benötigte Layer vor dem Export entfernen.',
+    );
+  }
 
   const entities: Entity[] = [];
   const skipped = new Set<string>();

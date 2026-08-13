@@ -1,4 +1,4 @@
-import type { Entity, Pt } from '../dxf/types';
+import type { BBox, Entity, Pt } from '../dxf/types';
 
 // Rolle einer Kontur im Frästeil.
 export type Role = 'outer' | 'inner' | 'hole' | 'open';
@@ -15,14 +15,30 @@ export const ROLE_ORDER: Role[] = ['outer', 'inner', 'hole', 'open'];
 // Frei stehender Kreis unter diesem Durchmesser gilt als Bohrung, sonst als rundes Teil.
 const FREE_HOLE_MAX_DIAMETER = 30; // mm
 
+// Ein Kandidat, der andere Konturen umschließen kann. Nur geschlossene
+// Konturen kommen infrage, die Hüllbox hängt vorberechnet dran.
+interface Container {
+  index: number;
+  entity: Entity;
+  box: BBox;
+}
+
 // Automatische Klassifikation per Verschachtelungstiefe.
 // Tiefe gerade = Material (außen), ungerade = Loch (innen). Kreise meist Bohrung.
 // Der Vorschlag ist eine Heuristik, der Nutzer korrigiert per Klick.
 export function classifyDoc(entities: Entity[]): Role[] {
-  return entities.map((e, i) => classifyOne(e, i, entities));
+  // Umschließende Kandidaten einmal vorab sammeln statt pro Kontur erneut zu
+  // filtern. Ohne das kostet die Heuristik bei jeder Kontur einen vollen
+  // Punkt-in-Polygon-Test gegen alle anderen, was bei großen Zeichnungen den
+  // Browser-Tab minutenlang blockiert.
+  const containers: Container[] = [];
+  entities.forEach((e, i) => {
+    if (isClosed(e)) containers.push({ index: i, entity: e, box: entityBBox(e) });
+  });
+  return entities.map((e, i) => classifyOne(e, i, containers));
 }
 
-function classifyOne(e: Entity, i: number, ents: Entity[]): Role {
+function classifyOne(e: Entity, i: number, containers: Container[]): Role {
   if (!isClosed(e)) return 'open';
   // Verschachtelungstiefe über mehrere Stützpunkte bestimmen, der kleinste
   // Wert gewinnt. So ist die Heuristik robust gegen Punkte, die zufällig in
@@ -31,10 +47,14 @@ function classifyOne(e: Entity, i: number, ents: Entity[]): Role {
   let depth = Infinity;
   for (const pt of samples) {
     let d = 0;
-    for (let j = 0; j < ents.length; j++) {
-      if (j === i) continue;
-      const o = ents[j];
-      if (isClosed(o) && entityContains(o, pt)) d++;
+    for (const c of containers) {
+      if (c.index === i) continue;
+      // Hüllbox zuerst: wer die nicht trifft, kann den Punkt nicht enthalten.
+      // Verwirft die meisten Kandidaten in konstanter Zeit, das Ergebnis
+      // bleibt identisch zum reinen Punkt-in-Polygon-Test.
+      const b = c.box;
+      if (pt.x < b.minX || pt.x > b.maxX || pt.y < b.minY || pt.y > b.maxY) continue;
+      if (entityContains(c.entity, pt)) d++;
     }
     if (d < depth) depth = d;
   }
@@ -93,14 +113,20 @@ export function entityContains(outer: Entity, pt: Pt): boolean {
   return false;
 }
 
-// Grobe Flächenschätzung über die Bounding-Box, reicht fürs Hit-Test-Ranking.
-export function bboxArea(e: Entity): number {
+// Hüllbox einer Kontur. Bei Bögen konservativ die volle Kreishülle, wie beim
+// Einpassen in loadDxf.
+export function entityBBox(e: Entity): BBox {
   switch (e.type) {
     case 'circle':
     case 'arc':
-      return (2 * e.r) * (2 * e.r);
+      return { minX: e.c.x - e.r, minY: e.c.y - e.r, maxX: e.c.x + e.r, maxY: e.c.y + e.r };
     case 'line':
-      return Math.abs(e.a.x - e.b.x) * Math.abs(e.a.y - e.b.y) + 1;
+      return {
+        minX: Math.min(e.a.x, e.b.x),
+        minY: Math.min(e.a.y, e.b.y),
+        maxX: Math.max(e.a.x, e.b.x),
+        maxY: Math.max(e.a.y, e.b.y),
+      };
     case 'polyline': {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const p of e.pts) {
@@ -109,9 +135,17 @@ export function bboxArea(e: Entity): number {
         if (p.x > maxX) maxX = p.x;
         if (p.y > maxY) maxY = p.y;
       }
-      return (maxX - minX) * (maxY - minY) + 1;
+      return { minX, minY, maxX, maxY };
     }
   }
+}
+
+// Grobe Flächenschätzung über die Bounding-Box, reicht fürs Hit-Test-Ranking.
+// Der Aufschlag von 1 hält entartete (achsparallele) Konturen unterscheidbar.
+export function bboxArea(e: Entity): number {
+  const b = entityBBox(e);
+  const area = (b.maxX - b.minX) * (b.maxY - b.minY);
+  return e.type === 'circle' || e.type === 'arc' ? area : area + 1;
 }
 
 function pointInPolygon(pt: Pt, poly: Pt[]): boolean {
