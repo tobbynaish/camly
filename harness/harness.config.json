@@ -1,0 +1,34 @@
+{
+  "_what_this_is": [
+    "DIE STACK-SPEZIFISCHE HAELFTE DER HARNESS, in einer Datei.",
+    "ci.py ist die Sprossenleiter. Was NICHT gleich ist, ist jedes Kommando das sie laeuft.",
+    "Setze was du hast. Eine leere Sprosse wird LAUT uebersprungen."
+  ],
+  "static": "npm run check",
+  "unit": "node --test tests/**/*.test.ts",
+  "_unit_count_pattern": "Eine Regex mit EINER Gruppe, die faengt wie viele Tests liefen. Null ist kein Bestehen.",
+  "unit_count_pattern": "# pass (\\d+)",
+  "_driver": "Wie das E2E die Software erreicht. http | cli | library.",
+  "_driver_reason": "Camly hat kein Backend. Der CAM-Kern in src/lib/ ist framework-frei und direkt importierbar, siehe MISSION.md Reachability-Bedingung.",
+  "driver": "library",
+  "e2e_timeout_s": 300,
+  "http": {
+    "start": "",
+    "health_path": "",
+    "health_contains": "",
+    "boot_timeout_s": 30
+  },
+  "cli": {
+    "invoke": "",
+    "smoke_args": "",
+    "smoke_contains": ""
+  },
+  "library": {
+    "_import_check": "Beweist, dass der Kern ohne Svelte und ohne Browser laedt. Faellt um, sobald jemand einen DOM- oder Svelte-Import nach src/lib/ zieht.",
+    "import_check": "node --input-type=module -e \"import('./src/lib/cam/toolPath.ts').then(m=>{if(typeof m.buildToolPaths!=='function')process.exit(1)})\""
+  },
+  "browser": {
+    "install_check": "",
+    "install_hint": "agent-browser wird fuer Camly nicht genutzt, der Kern ist headless erreichbar"
+  }
+}

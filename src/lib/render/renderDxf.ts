@@ -1,7 +1,7 @@
 import type { DxfDoc, Entity, Pt } from '../dxf/types';
 import type { Role } from '../cam/classify';
 import type { ToolPath } from '../cam/toolPath';
-import { fitTransform, type ViewTransform } from './viewTransform';
+import { fitTransform, type ViewTransform } from './viewTransform.ts';
 
 // Farben pro Rolle. Ohne Rollen (Schritt 2) wird neutral gezeichnet.
 const COLORS: Record<string, string> = {

@@ -1,5 +1,5 @@
 import type { DxfDoc, Pt } from '../dxf/types';
-import { isClosed, entityContains, repPoint, bboxArea } from '../cam/classify';
+import { isClosed, entityContains, repPoint, bboxArea } from '../cam/classify.ts';
 
 // Findet die Kontur an einem Welt-Punkt. Bevorzugt die kleinste geschlossene
 // Kontur, die den Punkt enthält (also die innerste, etwa ein Loch in einem Teil).
