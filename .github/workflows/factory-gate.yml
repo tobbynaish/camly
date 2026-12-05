@@ -1,0 +1,122 @@
+name: Factory Gate
+
+# Der Merge ist Code, kein Prompt. Kein Agent hat Merge-Rechte.
+# harness/ci.py urteilt, dieser Workflow merged.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: factory-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # Der Job-Name IST der Context des Required Status Check.
+    # Heisst er anders als im Ruleset, wartet der PR ewig auf einen Check,
+    # den es nicht gibt. Ruleset erwartet exakt: Factory Gate
+    name: Factory Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Protected Files vorpruefen
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "$BASE" "$HEAD" > changed.txt
+          cat changed.txt
+          if grep -qE '^(MISSION\.md|FACTORY_RULES\.md|CLAUDE\.md|\.github/|\.factory/|harness/ci\.py)' changed.txt; then
+            echo "PROTECTED LIST VERLETZT. Der Agent darf die Regeln nicht aendern, nach denen er beurteilt wird."
+            exit 1
+          fi
+
+      - name: PR-Size-Cap
+        run: |
+          CHANGED=$(git diff --numstat ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} \
+            | awk '{a+=$1; d+=$2} END {print a+d}')
+          echo "Geaenderte Zeilen: $CHANGED"
+          if [ "${CHANGED:-0}" -gt 500 ]; then
+            echo "Cap gerissen: $CHANGED > 500. Die Aufgabe war zu grob geschnitten."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build muss durchlaufen
+        run: npm run build
+
+      - name: Factory Gate
+        id: gate
+        run: |
+          set -o pipefail
+          python3 harness/ci.py 2>&1 | tee gate.txt
+
+      - name: Floor-Ratsche
+        run: |
+          python3 - <<'PY'
+          import json, re, sys, pathlib
+          out = pathlib.Path("gate.txt").read_text()
+          floor = json.loads(pathlib.Path(".factory/locks/floor.json").read_text())
+          def num(pat):
+              m = re.search(pat, out)
+              return int(m.group(1)) if m else 0
+          observed = {
+              "unit_tests": num(r"UNIT_PASSED tests=(\d+)"),
+              "e2e_steps": num(r"E2E_PASSED steps=(\d+)"),
+              "holdout_scenarios": num(r"HOLDOUT_PASSED scenarios=(\d+)"),
+              "holdout_assertions": num(r"HOLDOUT_PASSED scenarios=\d+ assertions=(\d+)"),
+              "mutations_caught": num(r"MUTATIONS_TOTAL=\d+ CAUGHT=(\d+)"),
+          }
+          bad = [f"{k}: beobachtet {v} < Floor {floor.get(k, 0)}"
+                 for k, v in observed.items() if v < int(floor.get(k, 0))]
+          print("beobachtet:", observed)
+          if bad:
+              print("FLOOR_VERLETZT")
+              for b in bad: print("  -", b)
+              sys.exit(1)
+          print("FLOOR_OK")
+          PY
+
+      - name: Label und Auto-Merge
+        if: success() && contains(github.event.pull_request.labels.*.name, 'factory:level3')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr edit ${{ github.event.pull_request.number }} --add-label "factory:approved" || true
+          gh pr merge ${{ github.event.pull_request.number }} --squash --delete-branch
+
+      - name: Report bei Rot
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr edit ${{ github.event.pull_request.number }} --add-label "factory:needs-fix" || true
+          [ -f gate.txt ] && gh pr comment ${{ github.event.pull_request.number }} \
+            --body "$(printf '### Factory Gate rot\n\n```\n%s\n```' "$(tail -40 gate.txt)")" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-gate-${{ github.event.pull_request.number }}
+          path: |
+            gate.txt
+            changed.txt
+          if-no-files-found: ignore

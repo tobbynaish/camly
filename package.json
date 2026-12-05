@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "test": "node --test tests/**/*.test.ts",
+    "gate": "python3 harness/ci.py",
+    "gate:quick": "python3 harness/ci.py --quick"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.1.2",

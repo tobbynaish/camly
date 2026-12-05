@@ -1,5 +1,5 @@
 import type { Entity, Pt } from '../dxf/types';
-import { type Role, isClosed } from './classify';
+import { type Role, isClosed } from './classify.ts';
 
 // Fräser-Zentrumpfad pro Kontur, abhängig von Rolle und Fräser-Ø.
 // Außen: Pfad außen um toolRadius verschoben.

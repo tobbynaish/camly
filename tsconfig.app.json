@@ -7,6 +7,12 @@
     "types": ["svelte", "vite/client"],
     "noEmit": true,
     /**
+     * Erlaubt `.ts`-Endungen in relativen Importen. Noetig, damit der CAM-Kern
+     * in src/lib/ auch von Node direkt geladen werden kann (Reachability-Bedingung
+     * aus MISSION.md). Vite und svelte-check kommen damit klar, weil noEmit gilt.
+     */
+    "allowImportingTsExtensions": true,
+    /**
      * Typecheck JS in `.svelte` and `.js` files by default.
      * Disable checkJs if you'd like to use dynamic types in JS.
      * Note that setting allowJs false does not prevent the use
@@ -16,5 +22,5 @@
     "checkJs": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "tests/**/*.ts", "harness/**/*.ts"]
 }

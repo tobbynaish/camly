@@ -1,0 +1,21 @@
+{
+  "_what_this_is": "DIE RATSCHE. Protected, nur ein menschlicher Commit bewegt diese Zahlen. Der Gate assertiert observed >= floor. Ein zweiter Check assertiert floor(head) >= floor(base), damit 'Assertion loeschen und Zahl im selben Commit senken' nicht verfuegbar ist.",
+
+  "_slack_is_zero_here_on_purpose": "Diese Werte stehen GLEICH dem, was die Harness am 2026-08-16 tatsaechlich beobachtet hat, nicht darunter. Der Abstand zwischen observed und floor ist exakt die Zahl der Assertions, die geloescht werden koennen, ohne dass der Gate rot wird. Null Abstand zwingt die Anhebung in denselben menschlichen Commit, der die neuen Assertions akzeptiert.",
+
+  "_measured": "2026-08-16, erster vollstaendiger Lauf von harness/ci.py auf camly, Branch feature/g-003-parameter-engine",
+
+  "unit_tests": 20,
+  "static_checks": 1,
+  "holdout_scenarios": 5,
+  "holdout_assertions": 212,
+  "e2e_steps": 8,
+  "mutations_total": 3,
+  "mutations_caught": 3,
+
+  "_e2e_steps_note": "8 Schritte durch die CAM-Pipeline, gemessen von harness/e2e.py ueber harness/journey.ts. Keine geschaetzte Zahl.",
+
+  "_mutations_note": "3 von 3 gefangen. Vor der Erweiterung von HO-5 waren es 2 von 3: eine entfernte Konfliktbedingung kam durch, weil das Szenario nur ein Sample prueft. Ein Gate, das nie rot war, ist keine Zusicherung.",
+
+  "_raise_these": "Im selben menschlichen Commit, der die Assertions hinzufuegt. Wer eine Zahl senken will, beantwortet zuerst die Frage, was aufgehoert hat wahr zu sein."
+}
